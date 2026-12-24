@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<launch>
+  <arg name="gui" default="true" />
+  <arg name="confidence_threshold" default="0.80" />
+  <arg name="log_path" default="$(env HOME)/.ros/gesture_drive_control_commands.csv" />
+  <include file="$(find gazebo_ros)/launch/empty_world.launch">
+    <arg name="world_name" value="$(find gesture_drive_control)/worlds/workshop.world" />
+    <arg name="gui" value="$(arg gui)" />
+    <arg name="paused" value="false" />
+    <arg name="use_sim_time" value="true" />
+  </include>
+  <node name="spawn_gesture_drive_control_robot" pkg="gazebo_ros" type="spawn_model" args="-sdf -file $(find gesture_drive_control)/models/robot.sdf -model gesture_drive_control_robot -x 0 -y 0 -z 0.15" output="screen" />
+  <node name="gesture_drive_control_controller" pkg="gesture_drive_control" type="controller.py" output="screen">
+    <param name="confidence_threshold" value="$(arg confidence_threshold)" />
+    <param name="command_timeout" value="0.60" />
+    <param name="max_message_age" value="0.75" />
+    <param name="linear_speed" value="0.20" />
+    <param name="angular_speed" value="0.80" />
+    <param name="log_path" value="$(arg log_path)" />
+  </node>
+</launch>

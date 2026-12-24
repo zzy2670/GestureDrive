@@ -1,0 +1,9 @@
+.build/
+__pycache__/
+*.pt
+*.pth
+*.zip
+*.jsonl
+.venv/
+checkpoints/
+*.pyc

@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GestureDrive 面向差速移动机器人的两阶段手势识别与多手冲突仲裁</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><nav><a class="brand" href="#top">GestureDrive</a><a href="#vision">视觉</a><a href="#control">控制</a><a href="#results-section">评测</a><a href="#run">运行</a><a href="#train">训练</a><a href="https://github.com/zzy2670/GestureDrive/">GitHub</a><a href="en.html">English</a></nav></header>
+<main id="top">
+<h1>GestureDrive 面向差速移动机器人的两阶段手势识别与多手冲突仲裁</h1>
+<p>GestureDrive 从单目 RGB 相机、视频或图像序列读取画面。SSDLite320 定位手部，ResNet 逐手分类，仲裁器将同一帧的手势合成一条指令。ROS 1 控制器按指令设置差速底盘的线速度和角速度。</p>
+<p>在 HaGRID 受试者隔离测试中，合并标签版 ResNet-18 的整图指令准确率为 <strong>91.84%</strong>。使用 8 个 CPU 线程时，平均每张图像耗时 <strong>33.07 ms</strong>。</p>
+<p><video autoplay muted loop playsinline preload="auto" controls src="media/demo.mp4"></video></p>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/replay.json">回放数据</a>记录每只手的检测框、类别概率和投票。单手样本经过人脸模糊处理。双手拼接测试样本由两幅手部裁剪图组成，模型对拼接后的整图重新推理。动画中的轨迹由指令速度积分得到。</p>
+<a href="media/demo.mp4"><img width="100%" src="media/hero_gesture_control_zh.gif" alt="从手部检测到差速控制的推理回放"></a>
+<h2 id="vision">两阶段手部检测与分类架构</h2>
+<figure><a class="expand" href="media/fig1_cascade_vision_control_architecture_zh.svg"><img loading="lazy" src="media/fig1_cascade_vision_control_architecture_zh.png" alt="图 1 · 单目相机、手部检测器、分类器与差速底盘的连接关系" /></a><figcaption>图 1 · 单目相机、手部检测器、分类器与差速底盘的连接关系</figcaption></figure>
+<h3>检测框与分类输入</h3>
+<p>SSDLite320-MobileNetV3 在 320 × 320 像素的输入上预测手部位置。发布模型保留检测置信度达到 0.30 的框。</p>
+<p>以每个框的中心为裁剪中心，取长边的 1.2 倍作为正方形边长。外扩区域保留指尖和手腕附近的图像，随后将裁剪图缩放至 224 × 224 像素。</p>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/src/gesture_control/inference.py">推理模块</a>对 RGB 通道归一化后计算六类概率。发布模型的分类阈值也是 0.30。检测分数决定裁剪哪些区域，分类分数决定哪些手参与投票。</p>
+<h3>分类头训练与残差层微调</h3>
+<p>ResNet-18、ResNet-34 和 ResNet-50 共用相同的裁剪流程。训练分两步进行。</p>
+<ol>
+<li>冻结骨干网络，缓存训练集和验证集的特征，在这些特征上训练六分类头。</li>
+<li>解冻 <code>layer4</code>，联合更新最后一个残差阶段和分类头。其余骨干参数保持固定。</li>
+</ol>
+<p>原始标签实验用 Optuna TPE 搜索分类头的超参数，以验证集宏平均 F1 排序。合并标签实验沿用相同协议和网络深度下的<a href="https://github.com/zzy2670/GestureDrive/blob/main/configs/frozen_heads.json">最优超参数</a>，重新训练分类头。</p>
+<h3>可选的 MediaPipe 关键点基线</h3>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/src/gesture_control/mediapipe_baseline.py">几何规则分类器</a>根据手部关键点之间的相对位置判断手指伸展状态。对照实验可以保留相同的控制器编号和仲裁规则，比较几何判据与图像分类结果。</p>
+<h2 id="labels">手势标签与速度映射</h2>
+<p>原始标签将 <code>peace</code>、<code>peace_inverted</code> 两种 V 形手势归为前进，双指并拢归入其他类。</p>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/semantic_merge.json">合并标签</a>将 <code>two_up</code> 和 <code>two_up_inverted</code> 也归入前进。手腕翻转或两指间距变化时，这四种姿态对应同一目标指令 ID 1。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>手势（合并标签）</th>
+<th style="text-align:right">模型索引</th>
+<th style="text-align:right">控制器 ID</th>
+<th>动作</th>
+<th style="text-align:right">线速度 (m/s)</th>
+<th style="text-align:right">角速度 (rad/s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>其他</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td>弃权</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>V 形或双指并拢</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td>前进</td>
+<td style="text-align:right">+0.20</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>张掌</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td>后退</td>
+<td style="text-align:right">−0.20</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>拇指向上</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">3</td>
+<td>左转</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">+0.80</td>
+</tr>
+<tr>
+<td>拇指向下</td>
+<td style="text-align:right">5</td>
+<td style="text-align:right">4</td>
+<td>右转</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">−0.80</td>
+</tr>
+<tr>
+<td>握拳</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">5</td>
+<td>急停</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/src/gesture_control/arbitration.py">编号转换</a>发生在分类和控制之间。握拳在模型中是第 3 号类别，发往 ROS 的编号是 5。表中速度对应整帧的最终指令，单只手弃权时其余手仍可决定运动方向。</p>
+<h3>卷积核与分类响应</h3>
+<figure><a class="expand" href="media/fig2_feature_filters_and_gradcam_zh.svg"><img loading="lazy" src="media/fig2_feature_filters_and_gradcam_zh.png" alt="图 2 · Conv1 卷积核、各层权重与手部裁剪图的 Grad-CAM 对照" /></a><figcaption>图 2 · Conv1 卷积核、各层权重与手部裁剪图的 Grad-CAM 对照</figcaption></figure>
+<p>Conv1 的 64 组 7 × 7 卷积核呈现不同方向的边缘和颜色组合。右侧将同一裁剪图与 <code>layer4</code> 的 Grad-CAM 热图配对，可对照指间空隙、掌缘和拇指附近的响应分布。</p>
+<figure><a class="expand" href="media/fig6_example_gallery_and_ros_gazebo_zh.svg"><img loading="lazy" src="media/fig6_example_gallery_and_ros_gazebo_zh.png" alt="图 6 · 单手识别、双指姿态、双手冲突与 Gazebo 差速底盘运动示意" /></a><figcaption>图 6 · 单手识别、双指姿态、双手冲突与 Gazebo 差速底盘运动示意</figcaption></figure>
+<p>图 6 中，四张双指样本的前进置信度依次为 0.847、0.882、0.919 和 0.931。右下图按 20 Hz 对速度指令积分，将计算轨迹绘在 <code>workshop.world</code> 的平面布局上。</p>
+<h2 id="control">多手冲突仲裁与 ROS 看门狗控制</h2>
+<figure><img loading="lazy" src="media/arbitration_override_loop_zh.gif" alt="张掌后退、握拳急停与方向冲突归零" /><div class="votes">
+      <label>手 1<select id="vote1"><option value="0">弃权</option><option value="1">V 形或双指并拢 · 前进</option><option value="2" selected>张掌 · 后退</option><option value="3">拇指向上 · 左转</option><option value="4">拇指向下 · 右转</option><option value="5">握拳 · 急停</option></select></label>
+      <label>手 2<select id="vote2"><option value="0">弃权</option><option value="1">V 形或双指并拢 · 前进</option><option value="2">张掌 · 后退</option><option value="3">拇指向上 · 左转</option><option value="4">拇指向下 · 右转</option><option value="5" selected>握拳 · 急停</option></select></label>
+      <output for="vote1 vote2" aria-live="polite"></output>
+    </div><figcaption>张掌后退、握拳急停与方向冲突归零</figcaption></figure>
+<p>每帧独立仲裁。程序先移除 ID 0，再按下表顺序判断剩余投票。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>有效投票</th>
+<th>示例</th>
+<th>输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>包含握拳</td>
+<td>2、5、3</td>
+<td>5，立即停车</td>
+</tr>
+<tr>
+<td>只有一个运动方向</td>
+<td>1、1</td>
+<td>1，前进</td>
+</tr>
+<tr>
+<td>两个或更多方向</td>
+<td>2、3</td>
+<td>0，速度归零</td>
+</tr>
+<tr>
+<td>没有有效投票</td>
+<td>空帧或全部弃权</td>
+<td>0，速度归零</td>
+</tr>
+</tbody>
+</table></div>
+<figure><a class="expand" href="media/fig3_safety_arbitration_matrix_and_cases_zh.svg"><img loading="lazy" src="media/fig3_safety_arbitration_matrix_and_cases_zh.png" alt="图 3 · 双手投票的 36 种组合与三种典型场景" /></a><figcaption>图 3 · 双手投票的 36 种组合与三种典型场景</figcaption></figure>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/scripts/verify_metrics_and_arbitration.py">穷举测试</a>覆盖长度 0 至 4 的全部 1,555 条投票序列，包括空序列、重复投票和不同排列顺序。</p>
+<h3>运动指令的有效期</h3>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/ros_bridge/gesture_drive_control/scripts/prediction_bridge.py">预测桥接节点</a>逐行读取 JSON，将消息发往 <code>/gesture_drive_control/command</code>。<a href="https://github.com/zzy2670/GestureDrive/blob/main/ros_bridge/gesture_drive_control/scripts/controller.py">控制器</a>发布 <code>geometry_msgs/Twist</code>，默认话题为 <code>/gesture_drive_control/cmd_vel</code>。</p>
+<ol>
+<li>时间戳须递增。按主机时钟计算，消息最多可滞后 0.75 s 或超前 0.25 s。</li>
+<li>运动指令须满足 <code>accepted=true</code> 且置信度 ≥ 0.80。急停、无有效指令或消息无效时，控制器立即将两项速度置零。</li>
+<li>看门狗按 20 Hz 检查上次有效运动指令的接收时间。若超过 0.60 s 未收到续发指令，下一次检查将速度置零。</li>
+</ol>
+<figure><img loading="lazy" src="media/ros_watchdog_braking_zh.gif" alt="置信度门限、前进指令续发与超时制动时序" /><figcaption>置信度门限、前进指令续发与超时制动时序</figcaption></figure>
+<h2 id="results-section">跨受试者评测与延迟分析</h2>
+<p>协议 A 随机划分图像。协议 B 按<a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/subject_split_audit.json">受试者编号</a>划分，训练、验证、测试集分别包含 6,379、797、797 人，三者互不重叠。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>协议</th>
+<th style="text-align:right">训练图像</th>
+<th style="text-align:right">验证图像</th>
+<th style="text-align:right">测试图像</th>
+<th style="text-align:right">测试手部标注框</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td style="text-align:right">25,468</td>
+<td style="text-align:right">3,185</td>
+<td style="text-align:right">3,180</td>
+<td style="text-align:right">3,917</td>
+</tr>
+<tr>
+<td>B</td>
+<td style="text-align:right">25,274</td>
+<td style="text-align:right">3,457</td>
+<td style="text-align:right">3,102</td>
+<td style="text-align:right">3,759</td>
+</tr>
+</tbody>
+</table></div>
+<p>整图准确率与宏平均 F1 按每张图像的最终指令计算。标注框准确率按真值框裁剪后的每只手计算。<a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/variants.csv">逐项结果</a>还列出耗时中位数和第 95 百分位数。</p>
+<div class="filters"><label>协议<select id="split"><option value="">A + B</option><option>A</option><option>B</option></select></label>
+ <label>排序<select id="sort"><option value="3">整图准确率 ↓</option><option value="4">标注框准确率 ↓</option><option value="5">宏平均 F1 ↓</option><option value="6">平均耗时 ↑</option></select></label></div><div class="scroll" tabindex="0"><table id="results">
+<thead>
+<tr>
+<th>网络</th>
+<th>标签</th>
+<th>协议</th>
+<th style="text-align:right">整图准确率</th>
+<th style="text-align:right">标注框准确率</th>
+<th style="text-align:right">宏平均 F1</th>
+<th style="text-align:right">CPU (ms/图)</th>
+</tr>
+</thead>
+<tbody>
+<tr data-split="A">
+<td>ResNet-18</td>
+<td>原始</td>
+<td>A</td>
+<td style="text-align:right">93.62%</td>
+<td style="text-align:right">99.34%</td>
+<td style="text-align:right">0.9045</td>
+<td style="text-align:right">32.69</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-34</td>
+<td>原始</td>
+<td>A</td>
+<td style="text-align:right">93.14%</td>
+<td style="text-align:right">99.18%</td>
+<td style="text-align:right">0.8976</td>
+<td style="text-align:right">43.39</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-50</td>
+<td>原始</td>
+<td>A</td>
+<td style="text-align:right">94.34%</td>
+<td style="text-align:right">99.44%</td>
+<td style="text-align:right">0.9137</td>
+<td style="text-align:right">50.65</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-18</td>
+<td>原始</td>
+<td>B</td>
+<td style="text-align:right">93.07%</td>
+<td style="text-align:right">99.15%</td>
+<td style="text-align:right">0.8982</td>
+<td style="text-align:right">32.89</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-34</td>
+<td>原始</td>
+<td>B</td>
+<td style="text-align:right">92.68%</td>
+<td style="text-align:right">99.12%</td>
+<td style="text-align:right">0.8940</td>
+<td style="text-align:right">43.30</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-50</td>
+<td>原始</td>
+<td>B</td>
+<td style="text-align:right">93.33%</td>
+<td style="text-align:right">99.02%</td>
+<td style="text-align:right">0.9037</td>
+<td style="text-align:right">49.62</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-18</td>
+<td>合并</td>
+<td>A</td>
+<td style="text-align:right">91.95%</td>
+<td style="text-align:right">99.06%</td>
+<td style="text-align:right">0.8952</td>
+<td style="text-align:right">32.90</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-34</td>
+<td>合并</td>
+<td>A</td>
+<td style="text-align:right">92.17%</td>
+<td style="text-align:right">98.90%</td>
+<td style="text-align:right">0.8971</td>
+<td style="text-align:right">43.88</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-50</td>
+<td>合并</td>
+<td>A</td>
+<td style="text-align:right">92.89%</td>
+<td style="text-align:right">99.36%</td>
+<td style="text-align:right">0.9056</td>
+<td style="text-align:right">49.98</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-18</td>
+<td>合并</td>
+<td>B</td>
+<td style="text-align:right">91.84%</td>
+<td style="text-align:right">99.07%</td>
+<td style="text-align:right">0.8944</td>
+<td style="text-align:right">33.07</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-34</td>
+<td>合并</td>
+<td>B</td>
+<td style="text-align:right">91.81%</td>
+<td style="text-align:right">99.07%</td>
+<td style="text-align:right">0.8936</td>
+<td style="text-align:right">43.25</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-50</td>
+<td>合并</td>
+<td>B</td>
+<td style="text-align:right">92.42%</td>
+<td style="text-align:right">98.94%</td>
+<td style="text-align:right">0.9013</td>
+<td style="text-align:right">50.55</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/cpu.json">CPU 测试</a>固定使用 8 个线程。每种配置在协议 A 验证集的同一批 100 张图像上重复三次，分别记录整图推理和分类器耗时，共 7,200 次计时。表中列出整图均值。</p>
+<figure><a class="expand" href="media/fig4_ab_protocol_and_latency_pareto_zh.svg"><img loading="lazy" src="media/fig4_ab_protocol_and_latency_pareto_zh.png" alt="图 4 · 两种划分协议下的准确率与 CPU 耗时" /></a><figcaption>图 4 · 两种划分协议下的准确率与 CPU 耗时</figcaption></figure>
+<p>协议 B 合并标签实验中，ResNet-50 比 ResNet-18 多判对 18 张图像，整图准确率高 0.58 个百分点，平均每张多用 17.47 ms。ResNet-34 比 ResNet-18 少判对 1 张。</p>
+<h3>误差分解与实机边界条件</h3>
+<p>协议 B 合并标签版 ResNet-18 对 3,759 只手中的 3,724 只分类正确（99.07%）。从整图推理时，3,102 张图像中有 2,849 张指令正确（91.84%）。</p>
+<p>253 张错误图像中，137 张在第一阶段没有检出手部框。其余 116 张有检测框，排查时可将预测框与标注框对齐，再比较两种裁剪下的分类结果，定位框偏移或分类错误。</p>
+<figure><a class="expand" href="media/fig5_error_decomposition_and_watchdog_dynamics_zh.svg"><img loading="lazy" src="media/fig5_error_decomposition_and_watchdog_dynamics_zh.png" alt="图 5 · 整图错误按检测结果分解及看门狗制动时序" /></a><figcaption>图 5 · 整图错误按检测结果分解及看门狗制动时序</figcaption></figure>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/examples/3.jpg">握拳漏检样本</a>中，检测器没有给出握拳框，仲裁器因而收不到急停票。实机应配备独立于相机、识别程序和 ROS 通信的硬件急停装置。</p>
+<h2 id="run">安装、实时推理与 Gazebo 联调</h2>
+<h3>安装与单张图像推理</h3>
+<p>以下命令从仓库根目录运行，使用 Python 3.12 和 Bash。将<a href="https://github.com/zzy2670/GestureDrive/releases/tag/v1.0.0">发布包</a>中的 <code>gesture-drive-resnet18-merged-b.zip</code> 下载到根目录。</p>
+<pre><code class="language-bash">python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python scripts/verify_download.py
+</code></pre>
+<p>脚本按 <a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/SHA256SUMS.txt">SHA-256 清单</a>校验压缩包。看到 <code>OK</code> 后解压并设置配置路径。</p>
+<pre><code class="language-bash">python -m zipfile -e gesture-drive-resnet18-merged-b.zip checkpoints
+CFG=&quot;$PWD/checkpoints/ResNet18/config.json&quot;
+python scripts/predict.py examples/two_up.jpg --config &quot;$CFG&quot;
+python scripts/predict.py examples/2.jpg --config &quot;$CFG&quot; --details
+</code></pre>
+<p>第一张图像输出 <code>1</code>。第二条推理命令列出张掌样本的检测框、分类概率和投票。<code>prediction</code> 是模型索引，<code>wire</code> 是控制器编号。</p>
+<h3>摄像头、视频与图像目录</h3>
+<p>摄像头、视频解码和预览窗口需要 OpenCV。下面三条推理命令分别选择一种输入。预览时按 Q 结束。</p>
+<pre><code class="language-bash">python -m pip install opencv-python
+python scripts/live_control.py --config &quot;$CFG&quot; --camera 0 --show
+python scripts/live_control.py --config &quot;$CFG&quot; --video input.mp4 --jsonl video.jsonl
+python scripts/live_control.py --config &quot;$CFG&quot; --images examples --interval 0.4 --jsonl images.jsonl
+</code></pre>
+<p>把 <code>input.mp4</code> 换成相机录制的原始视频。图像目录模式用 <code>--interval</code> 设置最小帧间隔，单位为秒。</p>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/scripts/live_control.py">实时推理脚本</a>逐行向标准输出写入 JSON。<code>--jsonl</code> 同时将记录追加到文件。结束时程序发送停车指令。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>timestamp</code></td>
+<td>Unix 时间戳，单位为秒</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>仲裁后的控制器编号 0–5</td>
+</tr>
+<tr>
+<td><code>confidence</code></td>
+<td>指令置信度</td>
+</tr>
+<tr>
+<td><code>accepted</code></td>
+<td>视觉端是否接受该指令</td>
+</tr>
+</tbody>
+</table></div>
+<h3>关键点对照实验</h3>
+<p>另行安装 <code>mediapipe</code>，将 MediaPipe Hand Landmarker 模型保存为 <code>hand_landmarker.task</code>。默认规则使用每只手的 21 个关键点。模块也支持传入已训练的多层感知机。</p>
+<pre><code class="language-bash">python -m pip install mediapipe
+PYTHONPATH=src python - &lt;&lt;'PY'
+from gesture_control.mediapipe_baseline import MediaPipeRecognizer
+with MediaPipeRecognizer(&quot;hand_landmarker.task&quot;) as model:
+    print(model.predict_path(&quot;examples/peace.jpg&quot;)[&quot;command_id&quot;])
+PY
+</code></pre>
+<h3>启动 ROS 1 和 Gazebo</h3>
+<p>在装有 ROS Noetic、Gazebo Classic、<code>gazebo_ros</code> 和 <code>gazebo_plugins</code> 的主机上，打开新终端构建 <a href="https://github.com/zzy2670/GestureDrive/blob/main/ros_bridge/README.md">ROS 包</a>。</p>
+<pre><code class="language-bash">source /opt/ros/noetic/setup.bash
+mkdir -p ~/gesture_ws/src
+cp -R ros_bridge/gesture_drive_control ~/gesture_ws/src/
+cd ~/gesture_ws
+catkin_make
+source devel/setup.bash
+roslaunch gesture_drive_control workshop.launch
+</code></pre>
+<p><a href="https://github.com/zzy2670/GestureDrive/blob/main/ros_bridge/gesture_drive_control/launch/workshop.launch">启动文件</a>加载 <code>workshop.world</code> 和差速底盘模型。Gazebo 插件接收速度指令，通过 <code>/gesture_drive_control/odom</code> 发布里程计数据。</p>
+<p>在第二个终端回到仓库根目录，使用虚拟环境中的 Python 运行视觉模型，ROS 节点使用系统 Python。</p>
+<pre><code class="language-bash">source ~/gesture_ws/devel/setup.bash
+CFG=&quot;$PWD/checkpoints/ResNet18/config.json&quot;
+.venv/bin/python scripts/live_control.py --config &quot;$CFG&quot; --camera 0 \
+  | rosrun gesture_drive_control prediction_bridge.py
+</code></pre>
+<h3>按清单测试与回放</h3>
+<p>结束摄像头进程后，可按清单顺序发送图像。每行写一个相对于清单文件的路径。</p>
+<pre><code class="language-bash">printf '%s\n' examples/peace.jpg examples/2.jpg examples/empty.png &gt; frames.txt
+rosrun gesture_drive_control run_images.py --config &quot;$CFG&quot; \
+  --python &quot;$PWD/.venv/bin/python&quot; --live-script &quot;$PWD/scripts/live_control.py&quot; \
+  --manifest frames.txt --output batch.jsonl \
+  | rosrun gesture_drive_control prediction_bridge.py
+</code></pre>
+<p>回放时桥接节点为每条历史记录赋予新的时间戳。联调测试单独运行，检查里程计位移、转角方向、无效消息和超时停车。</p>
+<pre><code class="language-bash">rosrun gesture_drive_control prediction_bridge.py --input batch.jsonl --replay --interval 0.4
+rosrun gesture_drive_control check_integration.py
+</code></pre>
+<p>控制器将指令、速度及停车原因写入 <code>~/.ros/gesture_drive_control_commands.csv</code>。若要按模型配置启动无界面仿真，先关闭现有仿真，再运行下列命令。</p>
+<pre><code class="language-bash">rosrun gesture_drive_control launch_sim.py --config &quot;$CFG&quot; --gui false
+</code></pre>
+<h2 id="train">12 组配置与训练复现</h2>
+<p><a href="https://github.com/zzy2670/GestureDrive/tree/main/configs/variants/">配置目录</a>按标签、协议和网络深度组织。每份 <code>config.json</code> 指定分类器结构、预处理参数、阈值和<a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/checkpoints.json">权重摘要</a>。</p>
+<pre><code class="language-text">configs/variants/
+├── merged/
+│   ├── A/{resnet18,resnet34,resnet50}/config.json
+│   └── B/{resnet18,resnet34,resnet50}/config.json
+└── unmerged/
+    ├── A/{resnet18,resnet34,resnet50}/config.json
+    └── B/{resnet18,resnet34,resnet50}/config.json
+</code></pre>
+<p>发布包提供合并标签、协议 B 的 ResNet-18 和配套检测器。使用其他配置时，将相应权重放在配置文件同级的 <code>weights/classifier.pt</code> 和 <code>weights/detector.pt</code>。</p>
+<p>训练前按<a href="https://github.com/zzy2670/GestureDrive/blob/main/configs/README.md">数据目录说明</a>准备 HaGRID 图像、标注、划分清单、预训练骨干和两套检测器。设置 <code>VISION</code> 指向数据根目录，<code>RUNS</code> 指向独立输出目录。</p>
+<p>以下 Bash 脚本先在 CPU 上检查输入，再按配置分别训练和评测。训练阶段默认使用 CUDA。</p>
+<pre><code class="language-bash">set -e
+: &quot;${VISION:?Set VISION}&quot; &quot;${RUNS:?Set RUNS}&quot;
+for labels in unmerged merged; do
+  flags=()
+  if [[ &quot;$labels&quot; == merged ]]; then flags+=(--merged); fi
+  for split in A B; do
+    for arch in resnet18 resnet34 resnet50; do
+      run=&quot;$RUNS/$labels/$split/$arch&quot;
+      stage() {
+        python scripts/train.py --vision &quot;$VISION&quot; --out &quot;$run&quot; \
+          --protocol &quot;$split&quot; --arch &quot;$arch&quot; &quot;${flags[@]}&quot; &quot;$@&quot;
+      }
+      stage smoke --device cpu
+      stage prepare
+      stage features --batch-size 128
+      stage search --epochs 18 --batch-size 512 --trials 24
+      stage finetune --epochs 18 --batch-size 128 --lr 0.0001 --patience 4
+      stage reuse-detector
+      stage calibrate --batch-size 32
+      stage evaluate --batch-size 32
+    done
+  done
+done
+</code></pre>
+<p>数据准备阶段按<a href="https://github.com/zzy2670/GestureDrive/blob/main/configs/manifests.json">清单摘要</a>核对划分。校准阶段在验证集选择阈值，评测阶段分别保存标注框分类、手部检测和整图结果。</p>
+<h2 id="files">工程目录与离线校验</h2>
+<pre><code class="language-text">GestureDrive/
+├── README.md
+├── README.en.md
+├── LICENSE
+├── requirements.txt
+├── benchmarks/
+│   ├── variants.csv, cpu.json, checkpoints.json, SHA256SUMS.txt
+│   └── semantic_merge.json, subject_split_audit.json, replay.json, extract.py
+├── configs/
+│   ├── README.md, manifests.json, frozen_heads.json
+│   └── variants/
+├── docs/
+│   ├── index.html, en.html, style.css, app.js
+│   └── media/
+├── examples/
+├── media/
+├── ros_bridge/
+│   ├── README.md
+│   └── gesture_drive_control/
+│       ├── CMakeLists.txt, package.xml
+│       ├── launch/workshop.launch
+│       ├── models/robot.sdf
+│       ├── worlds/workshop.world
+│       └── scripts/
+│           ├── prediction_bridge.py, controller.py
+│           └── launch_sim.py, run_images.py, check_integration.py
+├── scripts/
+│   ├── assets/
+│   ├── predict.py, live_control.py, train.py, visualize.py
+│   ├── build_publication_figures.py, render.py, replay.py
+│   └── verify_download.py, verify_metrics_and_arbitration.py, verify_repo.py
+├── src/gesture_control/
+│   ├── __init__.py, arbitration.py, inference.py, training.py
+│   └── stream.py, command_adapter.py, mediapipe_baseline.py, visualization.py
+└── tests/
+    ├── test_arbitration_and_metrics.py, test_publication.py
+    └── test_stream.py, test_mediapipe_baseline.py
+</code></pre>
+<p>在完整的 Git 仓库中安装上述依赖，并将 FFmpeg 的 <code>ffprobe</code> 加入 PATH。离线检查覆盖单元测试、评测数据、配置、媒体副本、本地链接和提交历史。</p>
+<pre><code class="language-bash">python scripts/verify_repo.py
+git fsck --full
+</code></pre>
+<p>重绘六幅双语图与回放动画需要微软雅黑、DejaVu Sans、Arial 及支持 libx264 的 FFmpeg。以下命令同时更新 <code>media/</code> 和 <code>docs/media/</code>。</p>
+<pre><code class="language-bash">python scripts/build_publication_figures.py
+python scripts/render.py
+</code></pre>
+<p>代码采用 <a href="https://github.com/zzy2670/GestureDrive/blob/main/LICENSE">MIT 许可</a>。HaGRID 样例图像与 TorchVision 预训练权重沿用各自的上游许可。</p>
+
+</main>
+<dialog><form method="dialog"><button aria-label="关闭">×</button></form><img alt=""></dialog>
+</body>
+</html>

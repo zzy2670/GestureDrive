@@ -1,0 +1,15 @@
+{
+  "subject_counts": {
+    "train": 6379,
+    "val": 797,
+    "test": 797
+  },
+  "image_counts": {
+    "train": 25274,
+    "val": 3457,
+    "test": 3102
+  },
+  "train_val_overlap": 0,
+  "train_test_overlap": 0,
+  "val_test_overlap": 0
+}

@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<package format="2">
+  <name>gesture_drive_control</name>
+  <version>1.0.0</version>
+  <description>GestureDrive differential-drive simulation and command bridge.</description>
+  <maintainer email="127746031+zzy2670@users.noreply.github.com">zzy2670</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <depend>rospy</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <exec_depend>roslaunch</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>gazebo_ros</exec_depend>
+  <exec_depend>gazebo_plugins</exec_depend>
+</package>

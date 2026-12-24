@@ -1,0 +1,58 @@
+* { box-sizing: border-box }
+:root {
+  color: #192f43;
+  font: 17px/1.8 system-ui, "Microsoft YaHei", sans-serif;
+  --rule: #d8e3e8;
+  --ink: #075d64;
+}
+body, figure { margin: 0 }
+main, nav { width: min(100% - 40px, 1060px); margin: auto }
+header { border-bottom: 1px solid var(--rule) }
+nav { display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; padding: 16px 0; font-size: .9rem }
+nav a { text-decoration: none }
+.brand { margin-right: auto; font-weight: 750; font-size: 1.2rem; color: #132d44 }
+a { color: var(--ink); text-underline-offset: .22em }
+a:hover { color: #97460d; text-decoration: underline }
+main { padding-bottom: 4rem; overflow-wrap: anywhere }
+h1, h2, h3 { color: #132d44; line-height: 1.4; text-wrap: balance }
+h1 { font-size: clamp(1.6rem, 4vw, 2.45rem); margin: 1.15em 0 .6em }
+h2 { margin: 2.2em 0 .7em; border-top: 2px solid #236874; padding-top: .9em; font-size: 1.6rem }
+h3 { margin: 1.7em 0 .6em; font-size: 1.18rem }
+p, ol { max-width: 86ch }
+ol { padding-left: 1.5em }
+li { margin-bottom: .5em }
+img, video { display: block; width: 100%; height: auto }
+video { aspect-ratio: 2/1 }
+figure, video, .scroll, pre { margin: 1.55rem 0 }
+.expand { cursor: zoom-in }
+figcaption { margin-top: .65rem; color: #455e70; text-align: center; font-size: .9rem }
+.scroll, pre { overflow: auto; border: 1px solid var(--rule); border-radius: 5px }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .9rem; white-space: nowrap }
+th, td { text-align: left; padding: .55em 1em }
+#results :is(td, th):nth-child(n+4) { text-align: right }
+th { background: #e9f3f5 }
+tbody tr:nth-child(even) { background: #f6f9fb }
+tbody tr:hover { background: #e2f4ef }
+code { font: .89em/1.65 Consolas, monospace; color: #144e60; background: #eff5f7; padding: .1em .23em }
+pre { padding: 1em; background: #f6f9fb }
+pre code { padding: 0; color: inherit; background: transparent }
+.filters, .votes { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; font-size: .93rem }
+.votes { margin: 1.5em 0; padding: 1em; background: #eef6f6 }
+select, button { font: inherit; color: inherit; background: white; border: 1px solid #91aaba; border-radius: 4px; padding: .5em; margin-left: .75em; cursor: pointer }
+output { font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink); white-space: pre-wrap }
+dialog { border: 0; width: 96vw; padding: 0 }
+dialog::backdrop { background: #112c43bb }
+dialog img { min-width: 1050px }
+dialog form { position: sticky; left: 0; top: 0; height: 0; text-align: right }
+dialog button { line-height: 1; font-size: 1.25rem }
+@media (max-width: 700px) {
+  :root { font-size: 16px }
+  main, nav { width: calc(100% - 28px) }
+  nav { gap: .3em 1em }
+  .brand { width: 100% }
+  h2 { font-size: 1.33rem }
+  .votes { align-items: start; flex-direction: column }
+  .votes label { width: 100% }
+  .votes select { display: block; width: 100%; margin: .25em 0 0 }
+  output { white-space: normal }
+}

@@ -1,0 +1,54 @@
+{
+  "A": {
+    "resnet18": {
+      "class_weight": true,
+      "dropout": 0.034015425923446606,
+      "label_smoothing": 0.06407510692130158,
+      "lr": 0.012579678573622811,
+      "optimizer": "adamw",
+      "weight_decay": 4.0351545782610214e-05
+    },
+    "resnet34": {
+      "class_weight": true,
+      "dropout": 0.025592177061697634,
+      "label_smoothing": 0.069493196851113,
+      "lr": 0.028901806157497364,
+      "optimizer": "adamw",
+      "weight_decay": 0.00252620465205445
+    },
+    "resnet50": {
+      "class_weight": true,
+      "dropout": 0.016349961405330772,
+      "label_smoothing": 0.0991721759231676,
+      "lr": 0.0257733263797123,
+      "optimizer": "adamw",
+      "weight_decay": 6.06654465150931e-06
+    }
+  },
+  "B": {
+    "resnet18": {
+      "class_weight": false,
+      "dropout": 0.0049244678259749985,
+      "label_smoothing": 0.11865877236900568,
+      "lr": 0.02471874974474003,
+      "optimizer": "adamw",
+      "weight_decay": 1.575053109136539e-06
+    },
+    "resnet34": {
+      "class_weight": false,
+      "dropout": 0.0049244678259749985,
+      "label_smoothing": 0.11865877236900568,
+      "lr": 0.02471874974474003,
+      "optimizer": "adamw",
+      "weight_decay": 1.575053109136539e-06
+    },
+    "resnet50": {
+      "class_weight": true,
+      "dropout": 0.04242979098093774,
+      "label_smoothing": 0.04306671235119111,
+      "lr": 0.02522486303854426,
+      "optimizer": "adamw",
+      "weight_decay": 3.7481972718826685e-05
+    }
+  }
+}

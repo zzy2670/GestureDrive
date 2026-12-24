@@ -1,0 +1,206 @@
+{
+  "unmerged_A_resnet18": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.3
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.012579678573622811,
+      "weight_decay": 4.0351545782610214e-05,
+      "dropout": 0.034015425923446606,
+      "label_smoothing": 0.06407510692130158,
+      "class_weight": true
+    },
+    "weights/classifier.pt": "611023f0954d8e756b4e6b4620ea288d9ae933903958f4c0e86887750942ec94",
+    "weights/detector.pt": "9f2a395f0b942b03d3d3ddc96e386728bd0c3681ade0fe2963954aab455b7f5e"
+  },
+  "unmerged_A_resnet34": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.5
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.028901806157497364,
+      "weight_decay": 0.00252620465205445,
+      "dropout": 0.025592177061697634,
+      "label_smoothing": 0.069493196851113,
+      "class_weight": true
+    },
+    "weights/classifier.pt": "e3ad53c1b04ea89a01ec31f5c342ff2b9cadde935995a330a245944b803f463d",
+    "weights/detector.pt": "9f2a395f0b942b03d3d3ddc96e386728bd0c3681ade0fe2963954aab455b7f5e"
+  },
+  "unmerged_A_resnet50": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.3
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.0257733263797123,
+      "weight_decay": 6.06654465150931e-06,
+      "dropout": 0.016349961405330772,
+      "label_smoothing": 0.0991721759231676,
+      "class_weight": true
+    },
+    "weights/classifier.pt": "cb35e65b71d0ca10254c371e5f9fe7aac94a4171825d821339c8c9396fe87dfc",
+    "weights/detector.pt": "9f2a395f0b942b03d3d3ddc96e386728bd0c3681ade0fe2963954aab455b7f5e"
+  },
+  "unmerged_B_resnet18": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.3
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.02471874974474003,
+      "weight_decay": 1.575053109136539e-06,
+      "dropout": 0.0049244678259749985,
+      "label_smoothing": 0.11865877236900568,
+      "class_weight": false
+    },
+    "weights/classifier.pt": "95f9de0a6f04ddf62be91215a6b8b57065f5857e10d8e764e805f2dcfcb14d70",
+    "weights/detector.pt": "db8c2d91baef48ccc12aebaa91e168f0c4db0f3ce57d97c8015e81a84db6bcfa"
+  },
+  "unmerged_B_resnet34": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.3
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.02471874974474003,
+      "weight_decay": 1.575053109136539e-06,
+      "dropout": 0.0049244678259749985,
+      "label_smoothing": 0.11865877236900568,
+      "class_weight": false
+    },
+    "weights/classifier.pt": "0ec1faf39be0c73687ac58ea17abed80858a136babc3c0471ddd8c1a68a3f658",
+    "weights/detector.pt": "db8c2d91baef48ccc12aebaa91e168f0c4db0f3ce57d97c8015e81a84db6bcfa"
+  },
+  "unmerged_B_resnet50": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.5
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.02522486303854426,
+      "weight_decay": 3.7481972718826685e-05,
+      "dropout": 0.04242979098093774,
+      "label_smoothing": 0.04306671235119111,
+      "class_weight": true
+    },
+    "weights/classifier.pt": "302a9acc3f61570c42843550e43bb75ae80f7354da649830900b476c5b5e0f6c",
+    "weights/detector.pt": "db8c2d91baef48ccc12aebaa91e168f0c4db0f3ce57d97c8015e81a84db6bcfa"
+  },
+  "merged_A_resnet18": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.3
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.012579678573622811,
+      "weight_decay": 4.0351545782610214e-05,
+      "dropout": 0.034015425923446606,
+      "label_smoothing": 0.06407510692130158,
+      "class_weight": true
+    },
+    "weights/classifier.pt": "d5caff3e658f7f8e63842d855111ab064ea780e807e2aac029da0c4cc182d65d",
+    "weights/detector.pt": "9f2a395f0b942b03d3d3ddc96e386728bd0c3681ade0fe2963954aab455b7f5e"
+  },
+  "merged_A_resnet34": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.5
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.028901806157497364,
+      "weight_decay": 0.00252620465205445,
+      "dropout": 0.025592177061697634,
+      "label_smoothing": 0.069493196851113,
+      "class_weight": true
+    },
+    "weights/classifier.pt": "23a80170033f55147e9154811fa045e4de76380783abc5458309c89017a66472",
+    "weights/detector.pt": "9f2a395f0b942b03d3d3ddc96e386728bd0c3681ade0fe2963954aab455b7f5e"
+  },
+  "merged_A_resnet50": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.5
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.0257733263797123,
+      "weight_decay": 6.06654465150931e-06,
+      "dropout": 0.016349961405330772,
+      "label_smoothing": 0.0991721759231676,
+      "class_weight": true
+    },
+    "weights/classifier.pt": "06e7fd12d3377d00066a083706b31794da738f66fb58fc6d5320739573e066b5",
+    "weights/detector.pt": "9f2a395f0b942b03d3d3ddc96e386728bd0c3681ade0fe2963954aab455b7f5e"
+  },
+  "merged_B_resnet18": {
+    "archive": "gesture-drive-resnet18-merged-b.zip",
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.3
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.02471874974474003,
+      "weight_decay": 1.575053109136539e-06,
+      "dropout": 0.0049244678259749985,
+      "label_smoothing": 0.11865877236900568,
+      "class_weight": false
+    },
+    "weights/classifier.pt": "11ce9fc474699eb28bf08708b1bc284e313e554418525258e53d396d03216296",
+    "weights/detector.pt": "db8c2d91baef48ccc12aebaa91e168f0c4db0f3ce57d97c8015e81a84db6bcfa"
+  },
+  "merged_B_resnet34": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.3
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.02471874974474003,
+      "weight_decay": 1.575053109136539e-06,
+      "dropout": 0.0049244678259749985,
+      "label_smoothing": 0.11865877236900568,
+      "class_weight": false
+    },
+    "weights/classifier.pt": "67c128f91cdb7be50d2f3b0bd47a01249d14aa3d09d85f6b6a22243a96c19e98",
+    "weights/detector.pt": "db8c2d91baef48ccc12aebaa91e168f0c4db0f3ce57d97c8015e81a84db6bcfa"
+  },
+  "merged_B_resnet50": {
+    "archive": null,
+    "thresholds": {
+      "detector": 0.3,
+      "classifier": 0.3
+    },
+    "parameters": {
+      "optimizer": "adamw",
+      "lr": 0.02522486303854426,
+      "weight_decay": 3.7481972718826685e-05,
+      "dropout": 0.04242979098093774,
+      "label_smoothing": 0.04306671235119111,
+      "class_weight": true
+    },
+    "weights/classifier.pt": "81ccb9a1d34cf585ff4605802f8508bf94ec10cf7d892da2099887bd28f2cf5f",
+    "weights/detector.pt": "db8c2d91baef48ccc12aebaa91e168f0c4db0f3ce57d97c8015e81a84db6bcfa"
+  }
+}

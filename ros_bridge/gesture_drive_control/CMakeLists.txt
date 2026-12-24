@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.0.2)
+project(gesture_drive_control)
+find_package(catkin REQUIRED COMPONENTS rospy std_msgs geometry_msgs)
+catkin_package()
+catkin_install_python(PROGRAMS scripts/controller.py scripts/prediction_bridge.py scripts/check_integration.py scripts/run_images.py scripts/launch_sim.py DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
+install(DIRECTORY launch models worlds DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})

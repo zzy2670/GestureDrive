@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GestureDrive · Two-stage hand gesture recognition and motion control for differential-drive robots</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><nav><a class="brand" href="#top">GestureDrive</a><a href="#vision">Vision</a><a href="#control">Control</a><a href="#results-section">Results</a><a href="#run">Run</a><a href="#train">Train</a><a href="https://github.com/zzy2670/GestureDrive/">GitHub</a><a href="index.html">中文</a></nav></header>
+<main id="top">
+<h1>GestureDrive · Two-stage hand gesture recognition and motion control for differential-drive robots</h1>
+<p>GestureDrive reads RGB frames from a monocular camera, a video or a sequence of images. SSDLite320 locates the hands and ResNet classifies each crop. An arbiter combines all votes in a frame into one command. A ROS 1 controller converts it to linear and angular velocity.</p>
+<p>With merged labels, ResNet-18 returned the correct command for <strong>91.84%</strong> of images from held-out HaGRID participants. Inference averaged <strong>33.07 ms</strong> per image on eight CPU threads.</p>
+<p><video autoplay muted loop playsinline preload="auto" controls src="media/demo_en.mp4"></video></p>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/replay.json">replay data</a> records boxes, class probabilities and votes. Faces are blurred in the single-hand photographs. For the two-hand tests, the detector and classifier ran again on pairs of crops joined into a single image. The animation integrates commanded velocities to draw the path.</p>
+<a href="media/demo_en.mp4"><img width="100%" src="media/hero_gesture_control_en.gif" alt="Detection, arbitration and drive replay"></a>
+<h2 id="vision">Hand detection and gesture classification</h2>
+<figure><a class="expand" href="media/fig1_cascade_vision_control_architecture_en.svg"><img loading="lazy" src="media/fig1_cascade_vision_control_architecture_en.png" alt="Figure 1 · From monocular images to differential-drive commands" /></a><figcaption>Figure 1 · From monocular images to differential-drive commands</figcaption></figure>
+<h3>From a bounding box to a classifier input</h3>
+<p>SSDLite320-MobileNetV3 predicts hand locations on a 320 × 320 input. The released model retains boxes with a detection score of at least 0.30.</p>
+<p>Each square crop shares the center of its box and spans 1.2 times the longer side. The margin keeps context around the fingertips and wrist. The classifier receives a 224 × 224 image.</p>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/src/gesture_control/inference.py">inference module</a> normalizes the RGB channels and estimates six class probabilities. The release also uses 0.30 for classification. Detection scores select regions to crop. Classification scores determine which hands vote.</p>
+<h3>Training the head and fine-tuning the final residual stage</h3>
+<p>ResNet-18, ResNet-34 and ResNet-50 share the crop pipeline and a two-stage training schedule.</p>
+<ol>
+<li>Freeze the backbone, cache training and validation features, and fit a six-class head.</li>
+<li>Unfreeze <code>layer4</code> and update the last residual stage together with the head. Earlier stages stay frozen.</li>
+</ol>
+<p>With original labels, Optuna TPE ranks head settings by validation macro F1. Each merged-label run trains a new head using the <a href="https://github.com/zzy2670/GestureDrive/blob/main/configs/frozen_heads.json">selected settings</a> for the same split and depth.</p>
+<h3>Optional MediaPipe landmark baseline</h3>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/src/gesture_control/mediapipe_baseline.py">geometric classifier</a> estimates finger extension from relative hand landmark positions. Using the same command IDs and arbitration rules lets you compare its decisions with those of the image classifier.</p>
+<h2 id="labels">Gesture labels and velocity commands</h2>
+<p>The original scheme assigns the V signs <code>peace</code> and <code>peace_inverted</code> to forward. Two raised fingers held together belong to the other class.</p>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/semantic_merge.json">merged scheme</a> adds <code>two_up</code> and <code>two_up_inverted</code> to forward. The target remains ID 1 across both wrist orientations and both finger spacings.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Gesture (merged)</th>
+<th style="text-align:right">Model index</th>
+<th style="text-align:right">Controller ID</th>
+<th>Action</th>
+<th style="text-align:right">Linear (m/s)</th>
+<th style="text-align:right">Angular (rad/s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Other</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td>Abstain</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>V sign or two fingers together</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td>Forward</td>
+<td style="text-align:right">+0.20</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Open palm</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td>Reverse</td>
+<td style="text-align:right">−0.20</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Thumb up</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">3</td>
+<td>Turn left</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">+0.80</td>
+</tr>
+<tr>
+<td>Thumb down</td>
+<td style="text-align:right">5</td>
+<td style="text-align:right">4</td>
+<td>Turn right</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">−0.80</td>
+</tr>
+<tr>
+<td>Fist</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">5</td>
+<td>Stop</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/src/gesture_control/arbitration.py">index conversion</a> maps fist from model index 3 to controller ID 5. Velocities refer to the final frame decision. One abstaining hand leaves the other votes in effect.</p>
+<h3>Convolutional filters and class activation</h3>
+<figure><a class="expand" href="media/fig2_feature_filters_and_gradcam_en.svg"><img loading="lazy" src="media/fig2_feature_filters_and_gradcam_en.png" alt="Figure 2 · Conv1 filters, layer weights and Grad-CAM overlays on hand crops" /></a><figcaption>Figure 2 · Conv1 filters, layer weights and Grad-CAM overlays on hand crops</figcaption></figure>
+<p>The 64 filters in Conv1 span 7 × 7 pixels each and show patterns of color and edge orientation. Each crop is paired with a Grad-CAM map from <code>layer4</code>, showing where the response falls relative to finger gaps, palm edges and the thumb.</p>
+<figure><a class="expand" href="media/fig6_example_gallery_and_ros_gazebo_en.svg"><img loading="lazy" src="media/fig6_example_gallery_and_ros_gazebo_en.png" alt="Figure 6 · Single-hand predictions, two-finger poses, conflicting votes and a Gazebo drive schematic" /></a><figcaption>Figure 6 · Single-hand predictions, two-finger poses, conflicting votes and a Gazebo drive schematic</figcaption></figure>
+<p>In Figure 6, forward scores for the four two-finger examples are 0.847, 0.882, 0.919 and 0.931. The last panel shows a kinematic example, integrating velocity commands at 20 Hz over the floor plan of <code>workshop.world</code>.</p>
+<h2 id="control">Multi-hand arbitration and the ROS watchdog</h2>
+<figure><img loading="lazy" src="media/arbitration_override_loop_en.gif" alt="Reverse, stop override and zero velocity on conflicting directions" /><div class="votes">
+      <label>Hand 1<select id="vote1"><option value="0">Abstain</option><option value="1">V sign or two fingers together · Forward</option><option value="2" selected>Palm · Reverse</option><option value="3">Thumb up · Left</option><option value="4">Thumb down · Right</option><option value="5">Fist · Stop</option></select></label>
+      <label>Hand 2<select id="vote2"><option value="0">Abstain</option><option value="1">V sign or two fingers together · Forward</option><option value="2">Palm · Reverse</option><option value="3">Thumb up · Left</option><option value="4">Thumb down · Right</option><option value="5" selected>Fist · Stop</option></select></label>
+      <output for="vote1 vote2" aria-live="polite"></output>
+    </div><figcaption>Reverse, stop override and zero velocity on conflicting directions</figcaption></figure>
+<p>The arbiter processes each frame independently. It drops ID 0 votes and applies the first matching rule.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Active votes</th>
+<th>Example</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Includes a fist</td>
+<td>2, 5, 3</td>
+<td>5, stop immediately</td>
+</tr>
+<tr>
+<td>One distinct direction</td>
+<td>1, 1</td>
+<td>1, forward</td>
+</tr>
+<tr>
+<td>Multiple directions</td>
+<td>2, 3</td>
+<td>0, zero velocity</td>
+</tr>
+<tr>
+<td>No active votes</td>
+<td>Empty frame or all abstain</td>
+<td>0, zero velocity</td>
+</tr>
+</tbody>
+</table></div>
+<figure><a class="expand" href="media/fig3_safety_arbitration_matrix_and_cases_en.svg"><img loading="lazy" src="media/fig3_safety_arbitration_matrix_and_cases_en.png" alt="Figure 3 · All 36 two-hand combinations and three example scenes" /></a><figcaption>Figure 3 · All 36 two-hand combinations and three example scenes</figcaption></figure>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/scripts/verify_metrics_and_arbitration.py">exhaustive test</a> covers all 1,555 sequences of length 0 through 4, including the empty sequence, repeated votes and every ordering.</p>
+<h3>Motion command lifetime</h3>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/ros_bridge/gesture_drive_control/scripts/prediction_bridge.py">prediction bridge</a> reads one JSON object per line and publishes to <code>/gesture_drive_control/command</code>. The <a href="https://github.com/zzy2670/GestureDrive/blob/main/ros_bridge/gesture_drive_control/scripts/controller.py">controller</a> publishes <code>geometry_msgs/Twist</code> on <code>/gesture_drive_control/cmd_vel</code>.</p>
+<ol>
+<li>Timestamps must increase. A message may trail the host clock by up to 0.75 s or lead it by up to 0.25 s.</li>
+<li>Motion requires <code>accepted=true</code> and confidence ≥ 0.80. A stop, an empty decision or an invalid message immediately clears both velocities.</li>
+<li>A 20 Hz watchdog tracks time since the last accepted motion command. The first check after 0.60 s without renewal sets both velocities to zero.</li>
+</ol>
+<figure><img loading="lazy" src="media/ros_watchdog_braking_en.gif" alt="Confidence threshold, repeated forward commands and watchdog timeout" /><figcaption>Confidence threshold, repeated forward commands and watchdog timeout</figcaption></figure>
+<h2 id="results-section">Cross-subject evaluation and CPU latency</h2>
+<p>Protocol A splits individual images at random. Protocol B partitions by <a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/subject_split_audit.json">participant ID</a>, with 6,379 people in training, 797 in validation and 797 in testing. The sets are disjoint.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Split</th>
+<th style="text-align:right">Training images</th>
+<th style="text-align:right">Validation images</th>
+<th style="text-align:right">Test images</th>
+<th style="text-align:right">Test hand boxes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td style="text-align:right">25,468</td>
+<td style="text-align:right">3,185</td>
+<td style="text-align:right">3,180</td>
+<td style="text-align:right">3,917</td>
+</tr>
+<tr>
+<td>B</td>
+<td style="text-align:right">25,274</td>
+<td style="text-align:right">3,457</td>
+<td style="text-align:right">3,102</td>
+<td style="text-align:right">3,759</td>
+</tr>
+</tbody>
+</table></div>
+<p>Image accuracy and macro F1 use the final command for each image. Crop accuracy uses individual hands cropped from ground-truth boxes. The <a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/variants.csv">results file</a> also lists median and 95th-percentile latency.</p>
+<div class="filters"><label>Protocol<select id="split"><option value="">A + B</option><option>A</option><option>B</option></select></label>
+ <label>Sort by<select id="sort"><option value="3">Image accuracy ↓</option><option value="4">Crop accuracy ↓</option><option value="5">Macro F1 ↓</option><option value="6">Mean latency ↑</option></select></label></div><div class="scroll" tabindex="0"><table id="results">
+<thead>
+<tr>
+<th>Network</th>
+<th>Labels</th>
+<th>Split</th>
+<th style="text-align:right">Image accuracy</th>
+<th style="text-align:right">Crop accuracy</th>
+<th style="text-align:right">Macro F1</th>
+<th style="text-align:right">CPU (ms/image)</th>
+</tr>
+</thead>
+<tbody>
+<tr data-split="A">
+<td>ResNet-18</td>
+<td>Original</td>
+<td>A</td>
+<td style="text-align:right">93.62%</td>
+<td style="text-align:right">99.34%</td>
+<td style="text-align:right">0.9045</td>
+<td style="text-align:right">32.69</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-34</td>
+<td>Original</td>
+<td>A</td>
+<td style="text-align:right">93.14%</td>
+<td style="text-align:right">99.18%</td>
+<td style="text-align:right">0.8976</td>
+<td style="text-align:right">43.39</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-50</td>
+<td>Original</td>
+<td>A</td>
+<td style="text-align:right">94.34%</td>
+<td style="text-align:right">99.44%</td>
+<td style="text-align:right">0.9137</td>
+<td style="text-align:right">50.65</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-18</td>
+<td>Original</td>
+<td>B</td>
+<td style="text-align:right">93.07%</td>
+<td style="text-align:right">99.15%</td>
+<td style="text-align:right">0.8982</td>
+<td style="text-align:right">32.89</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-34</td>
+<td>Original</td>
+<td>B</td>
+<td style="text-align:right">92.68%</td>
+<td style="text-align:right">99.12%</td>
+<td style="text-align:right">0.8940</td>
+<td style="text-align:right">43.30</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-50</td>
+<td>Original</td>
+<td>B</td>
+<td style="text-align:right">93.33%</td>
+<td style="text-align:right">99.02%</td>
+<td style="text-align:right">0.9037</td>
+<td style="text-align:right">49.62</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-18</td>
+<td>Merged</td>
+<td>A</td>
+<td style="text-align:right">91.95%</td>
+<td style="text-align:right">99.06%</td>
+<td style="text-align:right">0.8952</td>
+<td style="text-align:right">32.90</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-34</td>
+<td>Merged</td>
+<td>A</td>
+<td style="text-align:right">92.17%</td>
+<td style="text-align:right">98.90%</td>
+<td style="text-align:right">0.8971</td>
+<td style="text-align:right">43.88</td>
+</tr>
+<tr data-split="A">
+<td>ResNet-50</td>
+<td>Merged</td>
+<td>A</td>
+<td style="text-align:right">92.89%</td>
+<td style="text-align:right">99.36%</td>
+<td style="text-align:right">0.9056</td>
+<td style="text-align:right">49.98</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-18</td>
+<td>Merged</td>
+<td>B</td>
+<td style="text-align:right">91.84%</td>
+<td style="text-align:right">99.07%</td>
+<td style="text-align:right">0.8944</td>
+<td style="text-align:right">33.07</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-34</td>
+<td>Merged</td>
+<td>B</td>
+<td style="text-align:right">91.81%</td>
+<td style="text-align:right">99.07%</td>
+<td style="text-align:right">0.8936</td>
+<td style="text-align:right">43.25</td>
+</tr>
+<tr data-split="B">
+<td>ResNet-50</td>
+<td>Merged</td>
+<td>B</td>
+<td style="text-align:right">92.42%</td>
+<td style="text-align:right">98.94%</td>
+<td style="text-align:right">0.9013</td>
+<td style="text-align:right">50.55</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/cpu.json">CPU benchmark</a> used eight threads. Each configuration ran three passes over the same 100 validation images from protocol A. Timing the full pipeline and the classifier separately produced 7,200 measurements. The table gives mean full-image latency.</p>
+<figure><a class="expand" href="media/fig4_ab_protocol_and_latency_pareto_en.svg"><img loading="lazy" src="media/fig4_ab_protocol_and_latency_pareto_en.png" alt="Figure 4 · Accuracy and CPU latency under both split protocols" /></a><figcaption>Figure 4 · Accuracy and CPU latency under both split protocols</figcaption></figure>
+<p>On protocol B with merged labels, ResNet-50 classified 18 more images correctly than ResNet-18. That gain of 0.58 percentage points cost 17.47 ms per image. ResNet-34 got one fewer image right than ResNet-18.</p>
+<h3>Error breakdown and hardware limits</h3>
+<p>With merged labels on protocol B, ResNet-18 classified 3,724 of 3,759 annotated hands correctly (99.07%). The full pipeline returned the correct command for 2,849 of 3,102 images (91.84%).</p>
+<p>Of the 253 incorrect decisions, 137 came from images with no detected hand. For the remaining 116 images with detections, comparing predicted and annotated boxes and classifying both crops helps isolate localization and classification errors.</p>
+<figure><a class="expand" href="media/fig5_error_decomposition_and_watchdog_dynamics_en.svg"><img loading="lazy" src="media/fig5_error_decomposition_and_watchdog_dynamics_en.png" alt="Figure 5 · Image errors by detection outcome and the watchdog braking timeline" /></a><figcaption>Figure 5 · Image errors by detection outcome and the watchdog braking timeline</figcaption></figure>
+<p>In the <a href="https://github.com/zzy2670/GestureDrive/blob/main/examples/3.jpg">missed fist example</a>, the detector returned no fist box, so the arbiter received no stop vote. A physical robot needs a hardware emergency stop independent of the camera, inference process and ROS connection.</p>
+<h2 id="run">Installation, streaming and Gazebo integration</h2>
+<h3>Set up the model and predict one image</h3>
+<p>Run these commands in Bash from the repository root with Python 3.12. Save <code>gesture-drive-resnet18-merged-b.zip</code> from the <a href="https://github.com/zzy2670/GestureDrive/releases/tag/v1.0.0">release</a> in that directory.</p>
+<pre><code class="language-bash">python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python scripts/verify_download.py
+</code></pre>
+<p>The script checks the archive against the <a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/SHA256SUMS.txt">SHA-256 digest</a>. After it prints <code>OK</code>, extract the weights and set the configuration path.</p>
+<pre><code class="language-bash">python -m zipfile -e gesture-drive-resnet18-merged-b.zip checkpoints
+CFG=&quot;$PWD/checkpoints/ResNet18/config.json&quot;
+python scripts/predict.py examples/two_up.jpg --config &quot;$CFG&quot;
+python scripts/predict.py examples/2.jpg --config &quot;$CFG&quot; --details
+</code></pre>
+<p>The first prediction prints <code>1</code>. The second lists boxes, probabilities and votes for an open palm. Read <code>prediction</code> for the model index and <code>wire</code> for the controller ID.</p>
+<h3>Camera, video and image directories</h3>
+<p>Install OpenCV for capture, video decoding and preview. Each invocation below selects one input. Press Q in the preview window to quit.</p>
+<pre><code class="language-bash">python -m pip install opencv-python
+python scripts/live_control.py --config &quot;$CFG&quot; --camera 0 --show
+python scripts/live_control.py --config &quot;$CFG&quot; --video input.mp4 --jsonl video.jsonl
+python scripts/live_control.py --config &quot;$CFG&quot; --images examples --interval 0.4 --jsonl images.jsonl
+</code></pre>
+<p>Replace <code>input.mp4</code> with a camera recording. In directory mode, <code>--interval</code> sets the minimum time between frame starts in seconds.</p>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/scripts/live_control.py">streaming script</a> prints one JSON object per line. The optional <code>--jsonl</code> file receives a copy in append mode. The stream ends with a stop command.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>timestamp</code></td>
+<td>Unix time in seconds</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>Controller ID after arbitration, 0–5</td>
+</tr>
+<tr>
+<td><code>confidence</code></td>
+<td>Command confidence</td>
+</tr>
+<tr>
+<td><code>accepted</code></td>
+<td>Whether the vision process accepted the command</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Run the landmark comparison</h3>
+<p>Install <code>mediapipe</code> separately and save a MediaPipe Hand Landmarker model as <code>hand_landmarker.task</code>. The default rules use 21 landmarks per hand. The module also accepts a fitted multilayer perceptron.</p>
+<pre><code class="language-bash">python -m pip install mediapipe
+PYTHONPATH=src python - &lt;&lt;'PY'
+from gesture_control.mediapipe_baseline import MediaPipeRecognizer
+with MediaPipeRecognizer(&quot;hand_landmarker.task&quot;) as model:
+    print(model.predict_path(&quot;examples/peace.jpg&quot;)[&quot;command_id&quot;])
+PY
+</code></pre>
+<h3>Start ROS 1 and Gazebo</h3>
+<p>On a host with ROS Noetic, Gazebo Classic, <code>gazebo_ros</code> and <code>gazebo_plugins</code>, open a fresh terminal to build the <a href="https://github.com/zzy2670/GestureDrive/blob/main/ros_bridge/README.md">ROS package</a>.</p>
+<pre><code class="language-bash">source /opt/ros/noetic/setup.bash
+mkdir -p ~/gesture_ws/src
+cp -R ros_bridge/gesture_drive_control ~/gesture_ws/src/
+cd ~/gesture_ws
+catkin_make
+source devel/setup.bash
+roslaunch gesture_drive_control workshop.launch
+</code></pre>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/blob/main/ros_bridge/gesture_drive_control/launch/workshop.launch">launch file</a> loads <code>workshop.world</code> and the differential-drive robot. The Gazebo plugin consumes velocity commands and publishes odometry on <code>/gesture_drive_control/odom</code>.</p>
+<p>In a second terminal at the repository root, use the virtual environment for vision and the system Python for ROS nodes.</p>
+<pre><code class="language-bash">source ~/gesture_ws/devel/setup.bash
+CFG=&quot;$PWD/checkpoints/ResNet18/config.json&quot;
+.venv/bin/python scripts/live_control.py --config &quot;$CFG&quot; --camera 0 \
+  | rosrun gesture_drive_control prediction_bridge.py
+</code></pre>
+<h3>Batch inference and replay</h3>
+<p>After closing the camera stream, send a batch in a fixed order. Each line names an image relative to the manifest.</p>
+<pre><code class="language-bash">printf '%s\n' examples/peace.jpg examples/2.jpg examples/empty.png &gt; frames.txt
+rosrun gesture_drive_control run_images.py --config &quot;$CFG&quot; \
+  --python &quot;$PWD/.venv/bin/python&quot; --live-script &quot;$PWD/scripts/live_control.py&quot; \
+  --manifest frames.txt --output batch.jsonl \
+  | rosrun gesture_drive_control prediction_bridge.py
+</code></pre>
+<p>The bridge assigns a fresh timestamp to each replayed record. Run the integration check separately to test displacement, yaw direction, invalid messages and timeout braking.</p>
+<pre><code class="language-bash">rosrun gesture_drive_control prediction_bridge.py --input batch.jsonl --replay --interval 0.4
+rosrun gesture_drive_control check_integration.py
+</code></pre>
+<p>The controller logs commands, velocities and stop reasons to <code>~/.ros/gesture_drive_control_commands.csv</code>. To launch a headless simulation using the model settings, close the running simulation first.</p>
+<pre><code class="language-bash">rosrun gesture_drive_control launch_sim.py --config &quot;$CFG&quot; --gui false
+</code></pre>
+<h2 id="train">Reproducing the 12 configurations</h2>
+<p>The <a href="https://github.com/zzy2670/GestureDrive/tree/main/configs/variants/">configuration tree</a> is keyed by label scheme, protocol and depth. Each <code>config.json</code> specifies the classifier architecture, preprocessing, thresholds and <a href="https://github.com/zzy2670/GestureDrive/blob/main/benchmarks/checkpoints.json">weight digests</a>.</p>
+<pre><code class="language-text">configs/variants/
+├── merged/
+│   ├── A/{resnet18,resnet34,resnet50}/config.json
+│   └── B/{resnet18,resnet34,resnet50}/config.json
+└── unmerged/
+    ├── A/{resnet18,resnet34,resnet50}/config.json
+    └── B/{resnet18,resnet34,resnet50}/config.json
+</code></pre>
+<p>The release contains the merged protocol B ResNet-18 and its detector. For another configuration, place the matching <code>weights/classifier.pt</code> and <code>weights/detector.pt</code> relative to that configuration file.</p>
+<p>Follow the <a href="https://github.com/zzy2670/GestureDrive/blob/main/configs/README.md">data layout</a> to prepare HaGRID images, annotations, split manifests, pretrained backbones and both detectors. Set <code>VISION</code> to the data root and <code>RUNS</code> to a separate output directory.</p>
+<p>The Bash loop checks inputs on the CPU before training and evaluating each variant. Training defaults to CUDA.</p>
+<pre><code class="language-bash">set -e
+: &quot;${VISION:?Set VISION}&quot; &quot;${RUNS:?Set RUNS}&quot;
+for labels in unmerged merged; do
+  flags=()
+  if [[ &quot;$labels&quot; == merged ]]; then flags+=(--merged); fi
+  for split in A B; do
+    for arch in resnet18 resnet34 resnet50; do
+      run=&quot;$RUNS/$labels/$split/$arch&quot;
+      stage() {
+        python scripts/train.py --vision &quot;$VISION&quot; --out &quot;$run&quot; \
+          --protocol &quot;$split&quot; --arch &quot;$arch&quot; &quot;${flags[@]}&quot; &quot;$@&quot;
+      }
+      stage smoke --device cpu
+      stage prepare
+      stage features --batch-size 128
+      stage search --epochs 18 --batch-size 512 --trials 24
+      stage finetune --epochs 18 --batch-size 128 --lr 0.0001 --patience 4
+      stage reuse-detector
+      stage calibrate --batch-size 32
+      stage evaluate --batch-size 32
+    done
+  done
+done
+</code></pre>
+<p>Preparation checks the split against the <a href="https://github.com/zzy2670/GestureDrive/blob/main/configs/manifests.json">manifest digests</a>. Calibration selects thresholds on validation data. Evaluation saves crop classification, detection and full-image results separately.</p>
+<h2 id="files">Repository layout and offline checks</h2>
+<pre><code class="language-text">GestureDrive/
+├── README.md
+├── README.en.md
+├── LICENSE
+├── requirements.txt
+├── benchmarks/
+│   ├── variants.csv, cpu.json, checkpoints.json, SHA256SUMS.txt
+│   └── semantic_merge.json, subject_split_audit.json, replay.json, extract.py
+├── configs/
+│   ├── README.md, manifests.json, frozen_heads.json
+│   └── variants/
+├── docs/
+│   ├── index.html, en.html, style.css, app.js
+│   └── media/
+├── examples/
+├── media/
+├── ros_bridge/
+│   ├── README.md
+│   └── gesture_drive_control/
+│       ├── CMakeLists.txt, package.xml
+│       ├── launch/workshop.launch
+│       ├── models/robot.sdf
+│       ├── worlds/workshop.world
+│       └── scripts/
+│           ├── prediction_bridge.py, controller.py
+│           └── launch_sim.py, run_images.py, check_integration.py
+├── scripts/
+│   ├── assets/
+│   ├── predict.py, live_control.py, train.py, visualize.py
+│   ├── build_publication_figures.py, render.py, replay.py
+│   └── verify_download.py, verify_metrics_and_arbitration.py, verify_repo.py
+├── src/gesture_control/
+│   ├── __init__.py, arbitration.py, inference.py, training.py
+│   └── stream.py, command_adapter.py, mediapipe_baseline.py, visualization.py
+└── tests/
+    ├── test_arbitration_and_metrics.py, test_publication.py
+    └── test_stream.py, test_mediapipe_baseline.py
+</code></pre>
+<p>Use a full Git checkout with the dependencies above and FFmpeg’s <code>ffprobe</code> on PATH. Offline verification checks the tests, benchmark data, configurations, media copies, local links and commit history.</p>
+<pre><code class="language-bash">python scripts/verify_repo.py
+git fsck --full
+</code></pre>
+<p>Regenerating the six bilingual figures and animations requires Microsoft YaHei, DejaVu Sans, Arial and FFmpeg with libx264. These commands update both <code>media/</code> and <code>docs/media/</code>.</p>
+<pre><code class="language-bash">python scripts/build_publication_figures.py
+python scripts/render.py
+</code></pre>
+<p>The code uses the <a href="https://github.com/zzy2670/GestureDrive/blob/main/LICENSE">MIT license</a>. HaGRID example images and TorchVision pretrained weights retain their respective upstream terms.</p>
+
+</main>
+<dialog><form method="dialog"><button aria-label="Close">×</button></form><img alt=""></dialog>
+</body>
+</html>
